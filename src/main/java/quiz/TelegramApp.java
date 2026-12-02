@@ -9,11 +9,9 @@ public class TelegramApp {
         String botUsername = "TheArtQuizBot";
         String botToken = System.getenv("TELEGRAM_BOT_TOKEN");
 
-        QuestionStorage storage = new InMemoryQuestionStorage();
-
         try {
             TelegramBotsApi botsApi = new TelegramBotsApi(DefaultBotSession.class);
-            botsApi.registerBot(new ArtQuizBot(botUsername, botToken, storage));
+            botsApi.registerBot(new ArtQuizBot(botUsername, botToken));
             System.out.println("Telegram бот успешно запущен! Иди в телегу и пиши ему /start");
         } catch (TelegramApiException e) {
             System.out.println("Ошибка при запуске бота: " + e.getMessage());

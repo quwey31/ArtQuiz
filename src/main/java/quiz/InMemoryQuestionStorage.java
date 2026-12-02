@@ -8,25 +8,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class InMemoryQuestionStorage implements QuestionStorage {
-    private List<Question> questions;
+    private final List<Question> questions;
     private int currentQuestion = 0;
 
     public InMemoryQuestionStorage() {
         questions = new ArrayList<>();
-        loadQuestions("easy"); // по умолчанию грузим легкие
+        loadQuestions(LevelMode.EASY); // по умолчанию грузим легкие
     }
 
     @Override
-    public void loadQuestions(String difficulty) {
+    public void loadQuestions(LevelMode level) {
         questions.clear();
         currentQuestion = 0;
 
-        String fileName = switch (difficulty.toLowerCase()) {
-            case "medium" -> "questions_medium.txt";
-            case "hard" -> "questions_hard.txt";
-            default -> "questions_easy.txt";
-        };
-
+        String fileName = level.getFileName();
         try {
             List<String> lines = Files.readAllLines(Paths.get(fileName));
             for (String line : lines) {

@@ -1,13 +1,11 @@
 package quiz;
 
-import java.util.List;
 import java.util.Scanner;
 
 public class ConsoleApp {
+    private final ArtworkServiceApi artworkService = new ArtworkServiceApi();
     public void start() {
-        QuestionStorage storage = new InMemoryQuestionStorage();
-        storage.loadQuestions("easy");
-        QuizSession session = new QuizSession(storage.getAllQuestions());
+        QuizSession session = new QuizSession();
         Scanner scanner = new Scanner(System.in);
 
         System.out.println(session.startGame());
@@ -16,8 +14,7 @@ public class ConsoleApp {
             String input = scanner.nextLine();
 
             if (input.equals("/art")) {
-                ArtworkApi api = new ArtworkApi();
-                Artwork artwork = api.getRandomArtwork();
+                Artwork artwork = artworkService.getRandomArtwork();
                 if (artwork != null) {
                     System.out.println("🎨 " + artwork.title + "\nАвтор: " + artwork.artistDisplayName);
                     System.out.println("Ссылка на картинку: " + artwork.primaryImageSmall);
@@ -26,17 +23,7 @@ public class ConsoleApp {
                 }
                 continue;
             }
-
-            String response;
-            if (input.equals("/easy") || input.equals("/medium") || input.equals("/hard")) {
-                String level = input.substring(1);
-                storage.loadQuestions(level);
-                List<Question> newQuestions = storage.getAllQuestions();
-                response = session.changeLevel(newQuestions);
-            } else {
-                response = session.handleMessage(input);
-            }
-
+            String response = session.handleMessage(input);
             System.out.println(response);
 
             if (!session.isPlaying() && input.equals("/exit")) {

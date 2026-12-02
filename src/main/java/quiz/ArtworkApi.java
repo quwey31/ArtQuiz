@@ -56,11 +56,6 @@ public class ArtworkApi {
         }
     }
 
-    // метод для тестов
-    public Artwork parseArtworkJson(String json) {
-        return gson.fromJson(json, Artwork.class);
-    }
-
     private String makeGetRequest(String urlString) throws Exception {
         URL url = new URL(urlString);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();

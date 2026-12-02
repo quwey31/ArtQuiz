@@ -9,8 +9,11 @@ public class QuizSession {
     private Question currentQuestion;
     private boolean isPlaying = false;
 
-    public QuizSession(List<Question> questions) {
-        this.pendingQuestions = new ArrayList<>(questions);
+    private final QuestionStorage storage;
+
+    public QuizSession() {
+        this.storage = new InMemoryQuestionStorage();
+        this.pendingQuestions = new ArrayList<>(storage.getAllQuestions());
         this.answeredQuestions = new ArrayList<>();
     }
 
@@ -23,7 +26,7 @@ public class QuizSession {
             return "Нет доступных вопросов для игры.";
         }
 
-        currentQuestion = pendingQuestions.remove(0);
+        currentQuestion = pendingQuestions.removeFirst();
         return "Привет! Я ArtQuizBot.\n" +
                 "Мои команды: /help, /skip, /easy, /medium, /hard, /exit, /art.\n" +
                 "Вопрос:\n" + currentQuestion.getQuestion();
@@ -55,7 +58,7 @@ public class QuizSession {
             return "Вопросы закончились! Вы молодец!";
         }
 
-        currentQuestion = pendingQuestions.remove(0);
+        currentQuestion = pendingQuestions.removeFirst();
         return "Вопрос пропущен.\n\nСледующий вопрос:\n" + currentQuestion.getQuestion();
     }
 
@@ -72,16 +75,17 @@ public class QuizSession {
                 return "Молодец! Вы ответили на все вопросы!";
             }
 
-            currentQuestion = pendingQuestions.remove(0);
+            currentQuestion = pendingQuestions.removeFirst();
             return "Молодец!\n\nСледующий вопрос:\n" + currentQuestion.getQuestion();
         } else {
             return "Неправильно! Попробуй ещё раз.\n" + currentQuestion.getQuestion();
         }
     }
 
-    // смена уровня слодности
-    public String changeLevel(List<Question> newQuestions) {
-        this.pendingQuestions = new ArrayList<>(newQuestions);
+    // метод сбрасывает игру и загружает новые вопросы
+    public String resetWithNewQuestions(LevelMode level) {
+        storage.loadQuestions(level);
+        this.pendingQuestions = new ArrayList<>(storage.getAllQuestions());
         this.answeredQuestions.clear();
         this.isPlaying = false;
         this.currentQuestion = null;
@@ -93,6 +97,11 @@ public class QuizSession {
         if (message.equals("/help")) return getHelp();
         if (message.equals("/skip")) return skipQuestion();
         if (message.equals("/exit")) return stopGame();
+        if (message.equals("/easy") || message.equals("/medium") || message.equals("/hard")) {
+            LevelMode level = LevelMode.fromCommand(message.substring(1)); // отрезаем слэш
+            return resetWithNewQuestions(level);
+        }
+
         return handleAnswer(message);
     }
 

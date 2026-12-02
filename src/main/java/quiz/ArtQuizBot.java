@@ -8,19 +8,17 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 public class ArtQuizBot extends TelegramLongPollingBot {
 
     private final String botUsername;
-    private final QuestionStorage storage;
     private final Map<Long, QuizSession> sessions = new HashMap<>();
 
-    public ArtQuizBot(String botUsername, String botToken, QuestionStorage storage) {
+    private final ArtworkServiceApi artworkService = new ArtworkServiceApi();
+    public ArtQuizBot(String botUsername, String botToken) {
         super(botToken);
         this.botUsername = botUsername;
-        this.storage = storage;
     }
 
     @Override
@@ -36,17 +34,11 @@ public class ArtQuizBot extends TelegramLongPollingBot {
         String messageText = update.getMessage().getText();
 
         // создаем сессию (по умолчанию легкий уровень)
-        QuizSession session = sessions.computeIfAbsent(chatId, id -> {
-            storage.loadQuestions("easy");
-            return new QuizSession(storage.getAllQuestions());
-        });
-
-        String responseText;
+        QuizSession session = sessions.computeIfAbsent(chatId, id -> new QuizSession());
 
         // обработка картин
         if (messageText.equals("/art")) {
-            ArtworkApi api = new ArtworkApi();
-            Artwork artwork = api.getRandomArtwork();
+            Artwork artwork = artworkService.getRandomArtwork();
             if (artwork != null) {
                 sendPhoto(chatId, artwork.primaryImageSmall, "🎨 " + artwork.title + "\nАвтор: " + artwork.artistDisplayName);
             } else {
@@ -55,15 +47,7 @@ public class ArtQuizBot extends TelegramLongPollingBot {
             return;
         }
 
-        // Обработка уровней
-        if (messageText.equals("/easy") || messageText.equals("/medium") || messageText.equals("/hard")) {
-            String level = messageText.substring(1);
-            storage.loadQuestions(level);
-            List<Question> newQuestions = storage.getAllQuestions();
-            responseText = session.changeLevel(newQuestions);
-        } else {
-            responseText = session.handleMessage(messageText);
-        }
+        String responseText = session.handleMessage(messageText);
 
         if (messageText.equals("/exit")) {
             sessions.remove(chatId);
