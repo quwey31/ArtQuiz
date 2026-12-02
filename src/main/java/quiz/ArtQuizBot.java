@@ -14,8 +14,9 @@ public class ArtQuizBot extends TelegramLongPollingBot {
 
     private final String botUsername;
     private final Map<Long, QuizSession> sessions = new HashMap<>();
-
+    private final ScoreBoard scoreBoard = new ScoreBoard();
     private final ArtworkServiceApi artworkService = new ArtworkServiceApi();
+
     public ArtQuizBot(String botUsername, String botToken) {
         super(botToken);
         this.botUsername = botUsername;
@@ -31,21 +32,29 @@ public class ArtQuizBot extends TelegramLongPollingBot {
         if (!update.hasMessage() || !update.getMessage().hasText()) return;
 
         long chatId = update.getMessage().getChatId();
+        long userId = update.getMessage().getFrom().getId();
+        String username = update.getMessage().getFrom().getUserName();
+        if (username == null) username = update.getMessage().getFrom().getFirstName();
+        if (username == null) username = "user" + userId;
+
         String messageText = update.getMessage().getText();
 
-        // создаем сессию (по умолчанию легкий уровень)
-        QuizSession session = sessions.computeIfAbsent(chatId, id -> new QuizSession());
+        // регистрация/обновление имени — данные всегда свежие
+        scoreBoard.addUser(userId, username);
 
-        // обработка картин
         if (messageText.equals("/art")) {
             Artwork artwork = artworkService.getRandomArtwork();
             if (artwork != null) {
-                sendPhoto(chatId, artwork.primaryImageSmall, "🎨 " + artwork.title + "\nАвтор: " + artwork.artistDisplayName);
+                sendPhoto(chatId, artwork.primaryImageSmall,
+                        "🎨 " + artwork.title + "\nАвтор: " + artwork.artistDisplayName);
             } else {
                 sendMessage(chatId, "Не удалось загрузить картину.");
             }
             return;
         }
+
+        QuizSession session = sessions.computeIfAbsent(chatId,
+                id -> new QuizSession(userId, scoreBoard));
 
         String responseText = session.handleMessage(messageText);
 

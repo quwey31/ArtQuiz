@@ -4,8 +4,12 @@ import java.util.Scanner;
 
 public class ConsoleApp {
     private final ArtworkServiceApi artworkService = new ArtworkServiceApi();
+
     public void start() {
-        QuizSession session = new QuizSession();
+        ScoreBoard scoreBoard = new ScoreBoard();
+        long userId = 1L;
+        scoreBoard.addUser(userId, "player");
+        QuizSession session = new QuizSession(userId, scoreBoard);
         Scanner scanner = new Scanner(System.in);
 
         System.out.println(session.startGame());
@@ -23,6 +27,7 @@ public class ConsoleApp {
                 }
                 continue;
             }
+
             String response = session.handleMessage(input);
             System.out.println(response);
 
