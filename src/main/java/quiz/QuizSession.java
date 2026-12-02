@@ -6,34 +6,41 @@ import java.util.List;
 public class QuizSession {
     private final long userId;
     private final ScoreBoard scoreBoard;
+    private final ProgressStorage progress;
     private final QuestionStorage storage;
 
     private List<Question> pendingQuestions;
-    private final List<Question> answeredQuestions;
     private Question currentQuestion;
     private boolean isPlaying = false;
     private LevelMode currentLevel = LevelMode.EASY;
 
-    public QuizSession(long userId, ScoreBoard scoreBoard) {
+    private int revealedLetters = 0;
+    private static final int HINT_COST = 1;
+
+    public QuizSession(long userId, ScoreBoard scoreBoard, ProgressStorage progress) {
         this.userId = userId;
         this.scoreBoard = scoreBoard;
+        this.progress = progress;
         this.storage = new InMemoryQuestionStorage();
-        this.pendingQuestions = new ArrayList<>(storage.getAllQuestions());
-        this.answeredQuestions = new ArrayList<>();
+        this.pendingQuestions = new ArrayList<>();
     }
 
     public String startGame() {
-        isPlaying = true;
-        pendingQuestions.addAll(answeredQuestions);
-        answeredQuestions.clear();
+        loadPendingFromProgress();
 
         if (pendingQuestions.isEmpty()) {
-            return "Нет доступных вопросов для игры.";
+            return "Вы уже прошли все вопросы на уровне " + currentLevel.name().toLowerCase()
+                    + "! Смените уровень (/easy, /medium, /hard) или сбросьте прогресс (/reset).";
         }
 
+        isPlaying = true;
         currentQuestion = pendingQuestions.removeFirst();
+        resetHint();
+
         return "Привет! Я ArtQuizBot.\n" +
-                "Мои команды: /help, /skip, /easy, /medium, /hard, /exit, /art, /score, /top.\n" +
+                "Мои команды: /help, /skip, /easy, /medium, /hard, /exit, /art, /score, /top, /hint, /reset.\n" +
+                "Уровень: " + currentLevel.name().toLowerCase() +
+                ", вопрос " + (progress.getIndex(userId, currentLevel) + 1) + ".\n" +
                 "Вопрос:\n" + currentQuestion.getQuestion();
     }
 
@@ -45,11 +52,13 @@ public class QuizSession {
     public String getHelp() {
         return "Справка:\n" +
                 "/help - эта справка\n" +
-                "/skip - пропустить вопрос\n" +
+                "/skip - пропустить вопрос (прогресс сохраняется)\n" +
+                "/hint - открыть одну букву ответа (стоит " + HINT_COST + " балл)\n" +
                 "/art - случайная картина из Метрополитен-музея Нью-Йорка\n" +
                 "/easy, /medium, /hard - уровни сложности\n" +
                 "/score - ваш счёт и место в рейтинге\n" +
                 "/top - таблица лучших игроков\n" +
+                "/reset - сбросить прогресс на текущем уровне\n" +
                 "/exit - выход\n\n" +
                 "Текущий вопрос:\n" + (currentQuestion != null ? currentQuestion.getQuestion() : "Игра не запущена");
     }
@@ -59,10 +68,12 @@ public class QuizSession {
             return "Игра не запущена. Напишите /start.";
         }
 
-        pendingQuestions.add(currentQuestion);
+        advanceProgress();
+        resetHint();
 
         if (pendingQuestions.isEmpty()) {
-            return "Вопросы закончились! Вы молодец!";
+            isPlaying = false;
+            return "Вопросы на этом уровне закончились! Смените уровень или /reset.";
         }
 
         currentQuestion = pendingQuestions.removeFirst();
@@ -75,8 +86,6 @@ public class QuizSession {
         }
 
         if (userAnswer.equalsIgnoreCase(currentQuestion.getAnswer())) {
-            answeredQuestions.add(currentQuestion);
-
             int points = pointsForCurrentLevel();
             scoreBoard.addPoints(userId, points);
             int total = scoreBoard.getScore(userId);
@@ -85,9 +94,12 @@ public class QuizSession {
             String award = "\n\n+" + points + " балл(ов). Всего: " + total
                     + " (место #" + rank + ")";
 
+            advanceProgress();
+            resetHint();
+
             if (pendingQuestions.isEmpty()) {
                 isPlaying = false;
-                return "Молодец! Вы ответили на все вопросы!" + award;
+                return "Молодец! Вы ответили на все вопросы этого уровня!" + award;
             }
 
             currentQuestion = pendingQuestions.removeFirst();
@@ -98,26 +110,91 @@ public class QuizSession {
     }
 
     public String resetWithNewQuestions(LevelMode level) {
-        storage.loadQuestions(level);
-        this.pendingQuestions = new ArrayList<>(storage.getAllQuestions());
-        this.answeredQuestions.clear();
+        this.currentLevel = level;
         this.isPlaying = false;
         this.currentQuestion = null;
-        this.currentLevel = level;
-        return "Уровень изменён на " + level.name().toLowerCase() + "! Напишите /start, чтобы начать.";
+        resetHint();
+        return "Уровень изменён на " + level.name().toLowerCase()
+                + "! Напишите /start, чтобы продолжить с того места, где остановились.";
+    }
+
+    public String resetProgress() {
+        progress.reset(userId, currentLevel);
+        isPlaying = false;
+        currentQuestion = null;
+        resetHint();
+        return "Прогресс на уровне " + currentLevel.name().toLowerCase()
+                + " сброшен. Напишите /start, чтобы начать с первого вопроса.";
+    }
+
+    private void loadPendingFromProgress() {
+        storage.loadQuestions(currentLevel);
+        List<Question> all = storage.getAllQuestions();
+        int index = progress.getIndex(userId, currentLevel);
+
+        if (index > all.size()) index = all.size();
+
+        pendingQuestions = new ArrayList<>(all.subList(index, all.size()));
+    }
+
+    private void advanceProgress() {
+        int newIndex = progress.getIndex(userId, currentLevel) + 1;
+        progress.setIndex(userId, currentLevel, newIndex);
+    }
+
+    public String getHint() {
+        if (!isPlaying || currentQuestion == null) {
+            return "Игра не запущена. Напишите /start.";
+        }
+
+        String answer = currentQuestion.getAnswer();
+
+        if (revealedLetters >= answer.length()) {
+            return "Это название целиком, буквы кончились.\nОтвет: " + answer;
+        }
+
+        int balance = scoreBoard.getScore(userId);
+        if (balance < HINT_COST) {
+            return "Недостаточно баллов для подсказки (нужно " + HINT_COST
+                    + ", у вас " + balance + ").";
+        }
+
+        revealedLetters++;
+        scoreBoard.addPoints(userId, -HINT_COST);
+
+        StringBuilder mask = new StringBuilder();
+        for (int i = 0; i < answer.length(); i++) {
+            char c = answer.charAt(i);
+            if (i < revealedLetters) mask.append(c);
+            else if (c == ' ') mask.append(' ');
+            else mask.append('_');
+        }
+
+        String result = "Подсказка: " + mask
+                + "\n(-" + HINT_COST + " балл, всего: " + scoreBoard.getScore(userId) + ")";
+
+        if (revealedLetters >= answer.length()) {
+            result += "\nЭто название целиком, буквы кончились.";
+        }
+        return result;
+    }
+
+    private void resetHint() {
+        revealedLetters = 0;
     }
 
     public String getScoreInfo() {
         int total = scoreBoard.getScore(userId);
         int rank = scoreBoard.getRank(userId);
-        return "Ваш счёт: " + total + "\nМесто в рейтинге: #" + rank;
+        int done = progress.getIndex(userId, currentLevel);
+        return "Ваш счёт: " + total
+                + "\nМесто в рейтинге: #" + rank
+                + "\nПройдено на уровне " + currentLevel.name().toLowerCase() + ": " + done;
     }
 
     public String getTopTable() {
         List<ScoreEntry> top = scoreBoard.getSorted();
-        if (top.isEmpty()) {
-            return "Пока никто не играл.";
-        }
+        if (top.isEmpty()) return "Пока никто не играл.";
         StringBuilder sb = new StringBuilder("🏆 Топ игроков:\n");
         int i = 1;
         for (ScoreEntry e : top) {
@@ -133,8 +210,10 @@ public class QuizSession {
         if (message.equals("/help")) return getHelp();
         if (message.equals("/skip")) return skipQuestion();
         if (message.equals("/exit")) return stopGame();
+        if (message.equals("/hint")) return getHint();
         if (message.equals("/score")) return getScoreInfo();
         if (message.equals("/top")) return getTopTable();
+        if (message.equals("/reset")) return resetProgress();
         if (message.equals("/easy") || message.equals("/medium") || message.equals("/hard")) {
             LevelMode level = LevelMode.fromCommand(message.substring(1));
             return resetWithNewQuestions(level);
@@ -150,11 +229,6 @@ public class QuizSession {
         };
     }
 
-    public Question getCurrentQuestion() {
-        return currentQuestion;
-    }
-
-    public boolean isPlaying() {
-        return isPlaying;
-    }
+    public Question getCurrentQuestion() { return currentQuestion; }
+    public boolean isPlaying() { return isPlaying; }
 }

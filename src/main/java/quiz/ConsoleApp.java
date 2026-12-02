@@ -7,9 +7,10 @@ public class ConsoleApp {
 
     public void start() {
         ScoreBoard scoreBoard = new ScoreBoard();
+        ProgressStorage progressStorage = new ProgressStorage();
         long userId = 1L;
         scoreBoard.addUser(userId, "player");
-        QuizSession session = new QuizSession(userId, scoreBoard);
+        QuizSession session = new QuizSession(userId, scoreBoard, progressStorage);
         Scanner scanner = new Scanner(System.in);
 
         System.out.println(session.startGame());
