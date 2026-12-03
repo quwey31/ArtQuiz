@@ -18,10 +18,14 @@ public class QuizSession {
     private static final int HINT_COST = 1;
 
     public QuizSession(long userId, ScoreBoard scoreBoard, ProgressStorage progress) {
+        this(userId, scoreBoard, progress, new InMemoryQuestionStorage());
+    }
+
+    public QuizSession(long userId, ScoreBoard scoreBoard, ProgressStorage progress, QuestionStorage storage) {
         this.userId = userId;
         this.scoreBoard = scoreBoard;
         this.progress = progress;
-        this.storage = new InMemoryQuestionStorage();
+        this.storage = storage;
         this.pendingQuestions = new ArrayList<>();
     }
 
@@ -38,7 +42,7 @@ public class QuizSession {
         resetHint();
 
         return "Привет! Я ArtQuizBot.\n" +
-                "Мои команды: /help, /skip, /easy, /medium, /hard, /exit, /art, /score, /top, /hint, /reset.\n" +
+                "Посмотреть все мои команды: /help\n" +
                 "Уровень: " + currentLevel.name().toLowerCase() +
                 ", вопрос " + (progress.getIndex(userId, currentLevel) + 1) + ".\n" +
                 "Вопрос:\n" + currentQuestion.getQuestion();

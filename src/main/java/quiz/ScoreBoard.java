@@ -16,12 +16,17 @@ import java.util.Map;
 
 public class ScoreBoard {
 
-    private static final Path FILE = Paths.get("scores.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
+    private final Path file;
     private final Map<Long, ScoreEntry> users = new LinkedHashMap<>();
 
     public ScoreBoard() {
+        this(Paths.get("scores.json"));
+    }
+
+    public ScoreBoard(Path file) {
+        this.file = file;
         load();
     }
 
@@ -63,24 +68,24 @@ public class ScoreBoard {
     }
 
     private void load() {
-        if (!Files.exists(FILE)) return;
+        if (!Files.exists(file)) return;
         try {
-            String json = Files.readString(FILE);
+            String json = Files.readString(file);
             Type type = new TypeToken<List<ScoreEntry>>() {}.getType();
             List<ScoreEntry> list = GSON.fromJson(json, type);
             if (list != null) {
                 for (ScoreEntry e : list) users.put(e.userId, e);
             }
         } catch (Exception ex) {
-            System.out.println("Не удалось прочитать scores.json: " + ex.getMessage());
+            System.out.println("Не удалось прочитать " + file + ": " + ex.getMessage());
         }
     }
 
     private void save() {
         try {
-            Files.writeString(FILE, GSON.toJson(users.values()));
+            Files.writeString(file, GSON.toJson(users.values()));
         } catch (Exception ex) {
-            System.out.println("Не удалось записать scores.json: " + ex.getMessage());
+            System.out.println("Не удалось записать " + file + ": " + ex.getMessage());
         }
     }
 }

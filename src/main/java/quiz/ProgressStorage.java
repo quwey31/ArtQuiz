@@ -13,8 +13,10 @@ import java.util.List;
 
 public class ProgressStorage {
 
-    private static final Path FILE = Paths.get("progress.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    private final Path file;
+    private final List<ProgressEntry> entries = new ArrayList<>();
 
     public static class ProgressEntry {
         public long userId;
@@ -30,13 +32,15 @@ public class ProgressStorage {
         }
     }
 
-    private final List<ProgressEntry> entries = new ArrayList<>();
-
     public ProgressStorage() {
+        this(Paths.get("progress.json"));
+    }
+
+    public ProgressStorage(Path file) {
+        this.file = file;
         load();
     }
 
-    /** сколько вопросов пользователь уже прошёл на этом уровне */
     public int getIndex(long userId, LevelMode level) {
         for (ProgressEntry e : entries) {
             if (e.userId == userId && e.level == level) {
@@ -46,7 +50,6 @@ public class ProgressStorage {
         return 0;
     }
 
-    /** на каком вопросе пользователь остановился */
     public void setIndex(long userId, LevelMode level, int questionIndex) {
         for (ProgressEntry e : entries) {
             if (e.userId == userId && e.level == level) {
@@ -65,22 +68,22 @@ public class ProgressStorage {
     }
 
     private void load() {
-        if (!Files.exists(FILE)) return;
+        if (!Files.exists(file)) return;
         try {
-            String json = Files.readString(FILE);
+            String json = Files.readString(file);
             Type type = new TypeToken<List<ProgressEntry>>() {}.getType();
             List<ProgressEntry> list = GSON.fromJson(json, type);
             if (list != null) entries.addAll(list);
         } catch (Exception ex) {
-            System.out.println("Не удалось прочитать progress.json: " + ex.getMessage());
+            System.out.println("Не удалось прочитать " + file + ": " + ex.getMessage());
         }
     }
 
     private void save() {
         try {
-            Files.writeString(FILE, GSON.toJson(entries));
+            Files.writeString(file, GSON.toJson(entries));
         } catch (Exception ex) {
-            System.out.println("Не удалось записать progress.json: " + ex.getMessage());
+            System.out.println("Не удалось записать " + file + ": " + ex.getMessage());
         }
     }
 }
