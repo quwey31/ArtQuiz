@@ -16,6 +16,7 @@ public class QuizSession {
 
     private int revealedLetters = 0;
     private static final int HINT_COST = 1;
+    private static final int BATCH_SIZE = 10;
 
     public QuizSession(long userId, ScoreBoard scoreBoard, ProgressStorage progress) {
         this(userId, scoreBoard, progress, new InMemoryQuestionStorage());
@@ -29,8 +30,16 @@ public class QuizSession {
         this.pendingQuestions = new ArrayList<>();
     }
 
+    private void loadNextBatchIfNeeded() {
+        if (pendingQuestions.isEmpty()) {
+            int currentIndex = progress.getIndex(userId, currentLevel);
+            List<Question> batch = storage.getQuestions(currentLevel, currentIndex, BATCH_SIZE);
+            pendingQuestions.addAll(batch);
+        }
+    }
+
     public String startGame() {
-        loadPendingFromProgress();
+        loadNextBatchIfNeeded();
 
         if (pendingQuestions.isEmpty()) {
             return "Вы уже прошли все вопросы на уровне " + currentLevel.name().toLowerCase()
@@ -74,6 +83,7 @@ public class QuizSession {
 
         advanceProgress();
         resetHint();
+        loadNextBatchIfNeeded();
 
         if (pendingQuestions.isEmpty()) {
             isPlaying = false;
@@ -100,6 +110,7 @@ public class QuizSession {
 
             advanceProgress();
             resetHint();
+            loadNextBatchIfNeeded();
 
             if (pendingQuestions.isEmpty()) {
                 isPlaying = false;
@@ -117,6 +128,7 @@ public class QuizSession {
         this.currentLevel = level;
         this.isPlaying = false;
         this.currentQuestion = null;
+        this.pendingQuestions.clear();
         resetHint();
         return "Уровень изменён на " + level.name().toLowerCase()
                 + "! Напишите /start, чтобы продолжить с того места, где остановились.";
@@ -126,19 +138,10 @@ public class QuizSession {
         progress.reset(userId, currentLevel);
         isPlaying = false;
         currentQuestion = null;
+        this.pendingQuestions.clear();
         resetHint();
         return "Прогресс на уровне " + currentLevel.name().toLowerCase()
                 + " сброшен. Напишите /start, чтобы начать с первого вопроса.";
-    }
-
-    private void loadPendingFromProgress() {
-        storage.loadQuestions(currentLevel);
-        List<Question> all = storage.getAllQuestions();
-        int index = progress.getIndex(userId, currentLevel);
-
-        if (index > all.size()) index = all.size();
-
-        pendingQuestions = new ArrayList<>(all.subList(index, all.size()));
     }
 
     private void advanceProgress() {
